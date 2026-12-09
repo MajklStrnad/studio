@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Real-time 3D — Maikl</title>
+<meta name="description" content="Two objects, modelled once and shown live in the browser: a diver's watch and a solitaire ring. Turn them, change the finish, look closer.">
+<meta name="theme-color" content="#d9d8d6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%2315110e%22/%3E%3Ctext x=%2232%22 y=%2245%22 font-family=%22Georgia,serif%22 font-size=%2240%22 text-anchor=%22middle%22 fill=%22%23e9d3a0%22%3EM%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Aboreto&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+  :root { color-scheme: light;
+          --bg: #d9d8d6; --ink: #15110e; --ink2: #3a332d; --mute: #6d645b; --hair: rgba(26,20,16,.17); --gold: #a7834e;
+          --ease: cubic-bezier(.16,1,.3,1);
+          --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+          --caps: "Aboreto", "Cormorant Garamond", Georgia, serif; }
+  html, body { margin: 0; }
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--serif); font-weight: 500; overflow-x: hidden; }
+  ::selection { background: #1a1614; color: #f3efe8; }
+  a { color: inherit; }
+  /* faint paper grain over everything, like the studio site's pearl ground */
+  body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
+    background: radial-gradient(120% 80% at 50% 0%, rgba(255,255,255,.55), rgba(255,255,255,0) 60%),
+                radial-gradient(90% 70% at 50% 110%, rgba(120,100,80,.12), rgba(0,0,0,0) 70%); }
+
+  .nav { position: fixed; top: 0; left: 0; right: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between;
+         padding: clamp(14px, 1.5vw, 20px) 7vw; color: var(--ink); pointer-events: none;
+         background: rgba(240,238,235,.82); -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
+         border-bottom: 1px solid rgba(26,20,16,.1); }
+  .nav a { pointer-events: auto; text-decoration: none; }
+  .brand { font-family: var(--caps); font-size: 15px; font-weight: 600; letter-spacing: .46em; text-transform: uppercase; }
+  .back { position: relative; display: inline-flex; align-items: center; gap: 12px; font-family: var(--caps); font-size: 12.5px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; padding: 6px 0; }
+  .back svg { width: 22px; height: 12px; transition: transform .6s var(--ease); }
+  .back:hover svg { transform: translateX(-5px); }
+  .back::after { content: ''; position: absolute; left: 34px; right: .34em; bottom: 0; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: right; transition: transform .7s var(--ease); }
+  .back:hover::after, .back:focus-visible::after { transform: scaleX(1); transform-origin: left; }
+  .back:focus-visible { outline: none; }
+
+  main { position: relative; z-index: 1; }
+
+  /* ---- opening ---- */
+  .open { min-height: 100svh; box-sizing: border-box; padding: 22svh 7vw 9svh; display: grid; grid-template-rows: auto 1fr auto; border-bottom: 1px solid var(--hair); }
+  .open h1 { margin: .45em 0 0; font-weight: 400; font-size: clamp(54px, 9.2vw, 168px); line-height: .92; letter-spacing: -.03em; max-width: 9.5em; }
+  .open h1 em { font-style: italic; font-weight: 300; }
+  .open .lede { align-self: end; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 24px; }
+  .index { list-style: none; margin: 0; padding: 0; display: flex; gap: clamp(24px, 3vw, 56px); }
+  .index a { display: flex; align-items: baseline; gap: 14px; text-decoration: none; font-family: var(--caps); font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: var(--ink); }
+  .index a span { position: relative; padding: 6px 0; }
+  .index a span::after { content: ''; position: absolute; left: 0; right: .34em; bottom: 0; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: right; transition: transform .7s var(--ease); }
+  .index a:hover span::after, .index a:focus-visible span::after { transform: scaleX(1); transform-origin: left; }
+  .index a:focus-visible { outline: none; }
+  .text .line { margin: 0; font-size: clamp(18px, 1.3vw, 21px); font-style: italic; font-weight: 400; color: #2a241f; }
+
+  /* ---- chapters: a large live stage beside a quiet column of text ---- */
+  .chapter { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); min-height: 100svh;
+             padding: 0 7vw; column-gap: clamp(24px, 4vw, 72px); align-items: center; border-top: 1px solid var(--hair); }
+  .chapter.flip { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+  .chapter.flip .text { order: 2; }
+  .text { padding: clamp(64px, 10vh, 120px) 0; max-width: 27em; }
+  .text h2 { font-family: var(--caps); font-weight: 400; font-size: clamp(26px, 2.6vw, 42px); letter-spacing: .14em; line-height: 1.1; margin: 1.3em 0 .55em; }
+
+  .opt { margin-top: 2.6em; }
+  .opt + .opt { margin-top: 1.4em; }
+  .opt .lab { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: .9em; }
+  .opt .lab b { font-family: var(--caps); font-weight: 400; font-size: 10.5px; letter-spacing: .3em; text-transform: uppercase; color: var(--ink2); }
+  .opt .lab output { font-size: 18px; font-style: italic; font-weight: 400; }
+  .sw { display: flex; gap: 14px; flex-wrap: wrap; }
+  .sw button { all: unset; box-sizing: border-box; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; position: relative; background: var(--c);
+               box-shadow: inset 0 1px 1px rgba(255,255,255,.55), inset 0 -2px 4px rgba(0,0,0,.25), 0 6px 14px -6px rgba(22,14,8,.45);
+               transition: transform .5s var(--ease); }
+  .sw button::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 1px solid var(--ink); opacity: 0; transform: scale(.85); transition: opacity .4s ease, transform .6s var(--ease); }
+  .sw button[aria-pressed="true"]::after { opacity: 1; transform: none; }
+  .sw button:hover { transform: translateY(-2px); }
+  .sw button:focus-visible::after { opacity: 1; border-style: dashed; transform: none; }
+
+  .stage { position: relative; height: min(88svh, 900px); min-height: 460px; }
+  .stage::before { content: ''; position: absolute; inset: 6% 4% 2%; border-radius: 50%; pointer-events: none;
+                   background: radial-gradient(closest-side, rgba(255,255,255,.62), rgba(255,255,255,.18) 55%, rgba(255,255,255,0)); }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; outline: none; }
+  .stage canvas:active { cursor: grabbing; }
+  .stage canvas { opacity: 0; transform: scale(.97); transition: opacity 1.4s ease, transform 1.8s var(--ease); }
+  .stage.ready canvas { opacity: 1; transform: none; }
+  .load { position: absolute; left: 50%; top: 50%; width: 160px; margin-left: -80px; height: 1px; background: var(--hair); transition: opacity .8s ease; }
+  .load i { display: block; height: 1px; width: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .4s var(--ease); }
+  .stage.ready .load { opacity: 0; }
+  .hint { position: absolute; left: 0; right: 0; bottom: clamp(10px, 3vh, 28px); text-align: center; margin: 0; pointer-events: none;
+          font-family: var(--caps); font-size: 10.5px; letter-spacing: .32em; text-transform: uppercase; color: var(--mute); transition: opacity 1s ease; }
+  .stage.touched .hint { opacity: 0; }
+  .err { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 2em; font-style: italic; color: var(--ink2); }
+
+  /* ---- close ---- */
+  .close { padding: clamp(120px, 18vw, 260px) 7vw clamp(64px, 8vw, 120px); border-top: 1px solid var(--hair); }
+  .close p.cta { font-weight: 400; font-size: clamp(46px, 7vw, 124px); line-height: .98; letter-spacing: -.025em; margin: .35em 0 .55em; max-width: 11em; }
+  .close p.cta em { font-style: italic; font-weight: 300; }
+  .pill { position: relative; display: inline-flex; align-items: center; gap: 18px; padding: 20px 34px; border: 1px solid var(--ink); border-radius: 999px;
+          font-family: var(--caps); font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: var(--ink); text-decoration: none; overflow: hidden; isolation: isolate; transition: color .6s var(--ease); }
+  .pill::before { content: ''; position: absolute; inset: 0; background: var(--ink); transform: translateY(101%); transition: transform .7s var(--ease); z-index: -1; }
+  .pill svg { width: 22px; height: 12px; transition: transform .7s var(--ease); }
+  @media (hover: hover) { .pill:hover { color: #f3efe8; } .pill:hover::before { transform: none; } .pill:hover svg { transform: translateX(5px); } }
+  .pill:focus-visible { outline: 1px solid var(--ink); outline-offset: 6px; }
+  footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: clamp(80px, 10vw, 160px) 0 0; padding-top: 24px; border-top: 1px solid var(--hair);
+           font-family: var(--caps); font-size: 10.5px; letter-spacing: .32em; text-transform: uppercase; color: var(--ink2); }
+  footer a { text-decoration: none; }
+
+  /* ---- entrances ---- */
+  .js .rise { opacity: 0; transform: translateY(28px); transition: opacity 1.1s ease, transform 1.4s var(--ease); }
+  .js .rise.in { opacity: 1; transform: none; }
+  .js .open h1 .ln { display: block; overflow: hidden; padding-bottom: .06em; }
+  .js .open h1 .ln > span { display: block; transform: translateY(105%); transition: transform 1.6s var(--ease); }
+  .js .open.in h1 .ln > span { transform: none; }
+  .js .open.in h1 .ln:nth-child(2) > span { transition-delay: .12s; }
+
+  @media (max-width: 980px) {
+    .chapter, .chapter.flip { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .chapter.flip .text { order: 0; }
+    .stage { height: min(74svh, 640px); order: -1; margin-top: 7vh; }
+    .text { padding-top: 0; max-width: none; }
+  }
+  @media (max-width: 560px) { .index { flex-direction: column; gap: 14px; } .nav { padding: 14px 6vw; } .open, .chapter, .close { padding-left: 6vw; padding-right: 6vw; } }
+  @media (prefers-reduced-motion: reduce) {
+    .js .rise, .js .open h1 .ln > span, .stage canvas { transition: none; transform: none; opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="index.html">Maikl</a>
+  <a class="back" href="index.html#work"><svg viewBox="0 0 24 14" aria-hidden="true"><path d="M23 7H2M8 1L2 7l6 6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>Studio</a>
+</nav>
+<main>
+  <section class="open" aria-labelledby="t">
+    <h1 id="t"><span class="ln"><span>Objects,</span></span><span class="ln"><span>rendered <em>live.</em></span></span></h1>
+    <div class="lede">
+      <ul class="index">
+        <li><a href="#diver"><span>The Diver</span></a></li>
+        <li><a href="#solitaire"><span>Solitaire</span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="chapter" id="diver" aria-labelledby="h-diver">
+    <div class="text rise">
+      <h2 id="h-diver">The Diver</h2>
+      <p class="line">41 mm automatic &nbsp;·&nbsp; 300 m</p>
+      <div class="opt">
+        <div class="lab"><b id="l-dial">Dial</b><output id="o-dial">Ocean blue</output></div>
+        <div class="sw" role="group" aria-labelledby="l-dial" data-k="dial">
+          <button type="button" data-v="blue" data-n="Ocean blue" style="--c:radial-gradient(circle at 35% 30%,#4f86e8,#0b1f4a)" aria-pressed="true" aria-label="Ocean blue dial"></button>
+          <button type="button" data-v="green" data-n="Forest green" style="--c:radial-gradient(circle at 35% 30%,#45a676,#0c2a1c)" aria-pressed="false" aria-label="Forest green dial"></button>
+          <button type="button" data-v="black" data-n="Onyx black" style="--c:radial-gradient(circle at 35% 30%,#5a5e66,#060708)" aria-pressed="false" aria-label="Onyx black dial"></button>
+        </div>
+      </div>
+      <div class="opt">
+        <div class="lab"><b id="l-case">Metal</b><output id="o-case">Steel &amp; rose gold</output></div>
+        <div class="sw" role="group" aria-labelledby="l-case" data-k="case">
+          <button type="button" data-v="two" data-n="Steel &amp; rose gold" style="--c:linear-gradient(135deg,#e3e5e5 0 50%,#f2c2a6 50% 100%)" aria-pressed="true" aria-label="Steel and rose gold"></button>
+          <button type="button" data-v="steel" data-n="Steel" style="--c:radial-gradient(circle at 35% 30%,#f4f5f5,#9a9d9d)" aria-pressed="false" aria-label="Steel"></button>
+          <button type="button" data-v="rose" data-n="Rose gold" style="--c:radial-gradient(circle at 35% 30%,#ffe0cf,#c98d72)" aria-pressed="false" aria-label="Rose gold"></button>
+          <button type="button" data-v="gold" data-n="Yellow gold" style="--c:radial-gradient(circle at 35% 30%,#ffe3a2,#c48f2c)" aria-pressed="false" aria-label="Yellow gold"></button>
+        </div>
+      </div>
+    </div>
+    <div class="stage" id="s-watch">
+      <canvas tabindex="0" aria-label="Live 3D model of the diver's watch. Drag to turn it; arrow keys also turn it."></canvas>
+      <div class="load" aria-hidden="true"><i></i></div>
+      <p class="hint">Drag to turn</p>
+    </div>
+  </section>
+
+  <section class="chapter flip" id="solitaire" aria-labelledby="h-sol">
+    <div class="text rise">
+      <h2 id="h-sol">Solitaire</h2>
+      <p class="line">18k gold &nbsp;·&nbsp; 7.4 mm brilliant &nbsp;·&nbsp; pavé band</p>
+      <div class="opt">
+        <div class="lab"><b id="l-metal">Gold</b><output id="o-metal">Yellow</output></div>
+        <div class="sw" role="group" aria-labelledby="l-metal" data-k="metal">
+          <button type="button" data-v="yellow" data-n="Yellow" style="--c:radial-gradient(circle at 35% 30%,#ffe3a2,#c48f2c)" aria-pressed="true" aria-label="Yellow gold"></button>
+          <button type="button" data-v="rose" data-n="Rose" style="--c:radial-gradient(circle at 35% 30%,#ffe0cf,#c98d72)" aria-pressed="false" aria-label="Rose gold"></button>
+          <button type="button" data-v="white" data-n="White" style="--c:radial-gradient(circle at 35% 30%,#ffffff,#a9a8a3)" aria-pressed="false" aria-label="White gold"></button>
+        </div>
+      </div>
+    </div>
+    <div class="stage" id="s-ring">
+      <canvas tabindex="0" aria-label="Live 3D model of the solitaire ring. Drag to turn it; arrow keys also turn it."></canvas>
+      <div class="load" aria-hidden="true"><i></i></div>
+      <p class="hint">Drag to turn</p>
+    </div>
+  </section>
+
+  <section class="close">
+    <p class="cta" role="heading" aria-level="2">Your product, <em>live.</em></p>
+    <a class="pill" href="index.html#contact">Start a project<svg viewBox="0 0 24 14" aria-hidden="true"><path d="M1 7h21M16 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></a>
+    <footer><span>© 2026 Maikl — Web Studio</span><a href="index.html">Back to the studio</a></footer>
+  </section>
+</main>
+
+<script>
+// entrances: text columns rise in, the opening title unmasks
+document.documentElement.classList.add('js');
+(function () {
+  var els = document.querySelectorAll('.rise, .open');
+  if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('in'); }); return; }
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  els.forEach(function (e) { io.observe(e); });
+})();
+</script>
+<script src="models/viewer.js?v=11"></script>
+<script type="module">
+const { createWatch, createRing } = await window.Viewers();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// one live stage: loads when it comes near, draws only while visible (and keeps drawing while a finish is gliding)
+async function stage(id, create, onReady) {
+  const box = document.getElementById(id), canvas = box.querySelector('canvas'), bar = box.querySelector('.load i');
+  await new Promise(res => {
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); res(); } }, { rootMargin: '100% 0px' });
+    io.observe(box);
+  });
+  let v;
+  try {
+    v = await create(canvas, { onProgress: p => bar.style.setProperty('--p', Math.min(.95, p)) });
+  } catch (e) {
+    box.querySelector('.load').style.opacity = 0;
+    box.insertAdjacentHTML('beforeend', '<p class="err">The live model could not load here' + (e && e.message ? ' (' + e.message + ')' : '') + '.</p>');
+    console.error(e); return;
+  }
+  bar.style.setProperty('--p', 1);
+  const fit = () => v.resize(canvas.clientWidth, canvas.clientHeight);
+  fit(); new ResizeObserver(fit).observe(canvas);
+  if (v.controls) {
+    v.controls.autoRotate = !reduce;
+    v.controls.addEventListener('start', () => { v.controls.autoRotate = false; box.classList.add('touched'); });
+    // keyboard: arrows turn the object
+    canvas.addEventListener('keydown', e => {
+      const s = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!s) return;
+      e.preventDefault(); v.controls.autoRotate = false; box.classList.add('touched');
+      const off = v.camera.position.clone().sub(v.controls.target);
+      // rotate around the vertical axis / tilt, in small steps
+      const az = Math.atan2(off.x, off.z) + s[0] * 0.12, r = off.length();
+      let el = Math.asin(off.y / r) - s[1] * 0.08; el = Math.max(-0.2, Math.min(1.3, el));
+      v.camera.position.set(v.controls.target.x + Math.sin(az) * Math.cos(el) * r, v.controls.target.y + Math.sin(el) * r, v.controls.target.z + Math.cos(az) * Math.cos(el) * r);
+      wake();
+    });
+  }
+  let visible = false, raf = 0;
+  const loop = now => {
+    raf = 0;
+    const moving = v.draw(now);
+    if (visible || moving) raf = requestAnimationFrame(loop);
+  };
+  const wake = () => { if (!raf) raf = requestAnimationFrame(loop); };
+  canvas.addEventListener('pointerdown', wake);
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) wake(); }).observe(box);
+  requestAnimationFrame(() => box.classList.add('ready'));
+  onReady(v, wake);
+}
+
+// swatches: aria-pressed, the label beside them, and the model
+function swatches(group, out, apply) {
+  group.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    out.textContent = b.dataset.n;
+    apply(b.dataset.v);
+  });
+}
+const $ = s => document.querySelector(s);
+const pending = { dial: null, case: null, metal: null };
+let W = null, Rg = null;
+swatches($('[data-k=dial]'), $('#o-dial'), v => { pending.dial = v; if (W) { W.v.setDial(v); W.wake(); } });
+swatches($('[data-k=case]'), $('#o-case'), v => { pending.case = v; if (W) { W.v.setCase(v); W.wake(); } });
+swatches($('[data-k=metal]'), $('#o-metal'), v => { pending.metal = v; if (Rg) { Rg.v.setMetal(v); Rg.wake(); } });
+
+stage('s-watch', (c, o) => createWatch(c, { ...o, dist: 0.8 }), (v, wake) => {
+  W = { v, wake };
+  if (pending.dial) v.setDial(pending.dial, true);
+  if (pending.case) v.setCase(pending.case, true);
+});
+stage('s-ring', (c, o) => createRing(c, { ...o, dist: 0.7 }), (v, wake) => {
+  Rg = { v, wake };
+  if (pending.metal) v.setMetal(pending.metal, true);
+});
+</script>
+</body>
+</html>
