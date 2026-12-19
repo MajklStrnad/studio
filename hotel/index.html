@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An Evening at the Grand Hotel</title>
+<style>
+  :root {
+    --gold: #d9b878;
+    --gold-dim: rgba(217, 184, 120, .45);
+    --ink: #f4ede1;
+    --serif: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0b0907; color: var(--ink); }
+  body { font-family: var(--serif); -webkit-font-smoothing: antialiased; }
+
+  #track { position: relative; pointer-events: none; }  /* never sits on top of the overlays */               /* its height sets the scroll length */
+  #stage { position: fixed; inset: 0; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(5, 3, 2, .55) 100%),
+      linear-gradient(to top, rgba(5, 3, 2, .55), transparent 32%);
+  }
+
+  /* opening */
+  #intro {
+    position: fixed; inset: 0; display: grid; place-items: center; text-align: center;
+    pointer-events: none; transition: opacity .2s linear;
+  }
+  #intro .eyebrow { font-family: var(--sans); font-size: 11px; letter-spacing: .42em; text-transform: uppercase; color: var(--gold); }
+  #intro h1 { font-weight: 400; font-size: clamp(40px, 7vw, 96px); line-height: 1; margin: .35em 0 .3em; letter-spacing: .01em; text-shadow: 0 2px 30px rgba(0,0,0,.35); }
+  #intro p { font-style: italic; font-size: clamp(17px, 1.6vw, 22px); margin: 0; opacity: .85; }
+  .cue { margin-top: 9vh; display: inline-flex; flex-direction: column; align-items: center; gap: 12px;
+         font-family: var(--sans); font-size: 10px; letter-spacing: .4em; text-transform: uppercase; color: var(--gold); }
+  .cue i { width: 1px; height: 54px; background: linear-gradient(var(--gold), transparent); animation: drip 2.4s ease-in-out infinite; transform-origin: top; }
+  @keyframes drip { 0% { transform: scaleY(0); opacity: 1 } 60% { transform: scaleY(1); opacity: 1 } 100% { transform: scaleY(1); opacity: 0 } }
+
+  /* chapter captions */
+  #caption {
+    position: fixed; left: clamp(24px, 6vw, 96px); bottom: clamp(36px, 9vh, 110px); max-width: 30em;
+    pointer-events: none; text-shadow: 0 1px 24px rgba(0,0,0,.6);
+  }
+  #caption .num { font-family: var(--sans); font-size: 11px; letter-spacing: .4em; color: var(--gold); text-transform: uppercase; }
+  #caption .num::after { content: ""; display: inline-block; width: 40px; height: 1px; background: var(--gold-dim); vertical-align: middle; margin-left: 14px; }
+  #caption h2 { font-weight: 400; font-size: clamp(34px, 4.6vw, 64px); margin: .2em 0 .15em; line-height: 1.02; }
+  #caption p { font-style: italic; font-size: clamp(16px, 1.4vw, 20px); margin: 0; opacity: .88; }
+  #caption > * { transition: opacity .9s ease, transform 1.1s cubic-bezier(.2,.7,.1,1), filter .9s ease; }
+  #caption.out > * { opacity: 0; transform: translateY(14px); filter: blur(3px); }
+  #caption.out h2 { transition-delay: .05s; }
+
+  /* chapter rail */
+  #rail {
+    position: fixed; right: clamp(16px, 3vw, 40px); top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 4px; z-index: 5;
+  }
+  #rail::before { content: ""; position: absolute; right: 5px; top: 10px; bottom: 10px; width: 1px; background: rgba(255,255,255,.14); }
+  #rail .fill { position: absolute; right: 5px; top: 10px; width: 1px; background: var(--gold); height: 0; }
+  #rail button {
+    all: unset; cursor: pointer; position: relative; display: flex; align-items: center; justify-content: flex-end;
+    gap: 14px; padding: 7px 0; font-family: var(--sans); font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--ink);
+  }
+  #rail button span { opacity: 0; transform: translateX(6px); transition: opacity .3s, transform .3s; white-space: nowrap; }
+  #rail:hover button span, #rail button.on span { opacity: .9; transform: none; }
+  #rail button:not(.on) span { opacity: 0; }
+  #rail:hover button:not(.on) span { opacity: .55; }
+  #rail button::after {
+    content: ""; width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--gold-dim); background: #0b0907;
+    transition: background .3s, border-color .3s, transform .3s; position: relative;
+  }
+  #rail button.on::after, #rail button.past::after { background: var(--gold); border-color: var(--gold); }
+  #rail button.on::after { transform: scale(1.25); }
+  #rail button:focus-visible::after { outline: 1px solid var(--ink); outline-offset: 3px; }
+
+  /* ending */
+  #outro {
+    position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; text-align: center; pointer-events: none; opacity: 0;
+    transition: opacity .2s linear;
+  }
+  #outro h2 { font-weight: 400; font-size: clamp(36px, 5vw, 72px); margin: 0 0 .5em; text-shadow: 0 2px 30px rgba(0,0,0,.5); }
+  #outro .links { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  #outro a {
+    font-family: var(--sans); font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--ink); text-decoration: none;
+    border: 1px solid var(--gold-dim); padding: 14px 22px; background: rgba(11, 9, 7, .35); backdrop-filter: blur(6px);
+    transition: border-color .3s, background .3s;
+  }
+  #outro a:hover { border-color: var(--gold); background: rgba(11, 9, 7, .6); }
+
+  /* loading */
+  #load {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    font-family: var(--sans); font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: rgba(244, 237, 225, .55);
+    transition: opacity 1s; pointer-events: none;
+  }
+  #load .bar { width: 90px; height: 1px; background: rgba(255,255,255,.15); }
+  #load .bar i { display: block; height: 100%; width: 0; background: var(--gold); }
+  #load.done { opacity: 0; }
+  #veil { position: fixed; inset: 0; background: #0b0907; transition: opacity 1.4s ease; pointer-events: none; z-index: 10; }
+  #veil.gone { opacity: 0; }
+
+  @media (max-width: 640px) {
+    #rail { display: none; }
+    #caption { right: 24px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div class="vignette"></div>
+
+<section id="intro">
+  <div>
+    <div class="eyebrow">A walkthrough at golden hour</div>
+    <h1>An Evening at the<br>Grand Hotel</h1>
+    <p>From the empty square to the balcony above the river.</p>
+    <div class="cue">Scroll<i></i></div>
+  </div>
+</section>
+
+<div id="caption" class="out"><div class="num"></div><h2></h2><p></p></div>
+
+<nav id="rail" aria-label="Chapters"><div class="fill"></div></nav>
+
+<section id="outro">
+  <div>
+    <h2>Good evening.</h2>
+    <div class="links">
+      <a href="#" id="again">Back to the square</a>
+      <a href="film.mp4" target="_blank" rel="noopener">Watch as a film</a>
+    </div>
+  </div>
+</section>
+
+<div id="load"><span>Loading</span><div class="bar"><i></i></div></div>
+<div id="veil"></div>
+<div id="track"></div>
+
+<script>
+(() => {
+  const N = 3562;                 // frames, 30 fps
+  const PX_PER_FRAME = 7;         // scroll distance per frame: higher = slower, more deliberate
+  const INTRO_END = 70;           // frames over which the title fades out
+  const OUTRO_START = 3440;
+
+  // chapter starts (frame numbers of the finished film)
+  const CHAPTERS = [
+    { f: 1,    t: "The Square",   p: "At golden hour, the house assembles itself, ribbon by ribbon." },
+    { f: 700,  t: "The Portico",  p: "Columns, lanterns and the doors gliding open." },
+    { f: 905,  t: "The Lobby",    p: "Marble underfoot, a chandelier turning slowly overhead." },
+    { f: 1349, t: "The Gallery",  p: "A long hall of panelled walls and quiet light." },
+    { f: 1841, t: "The Lift",     p: "Brass doors, a dial, and a slow ascent." },
+    { f: 2270, t: "The Corridor", p: "Guest rooms in a row; ours is the first on the right." },
+    { f: 2540, t: "The Suite",    p: "Linen and powder-blue satin, and a clean, cold hearth." },
+    { f: 3060, t: "The Balcony",  p: "The river, the old town and the bridge at evening." },
+  ];
+
+  const $ = s => document.querySelector(s);
+  const canvas = $("#c"), ctx = canvas.getContext("2d", { alpha: false });
+  const track = $("#track"), intro = $("#intro"), outro = $("#outro");
+  const cap = $("#caption"), capNum = cap.querySelector(".num"), capT = cap.querySelector("h2"), capP = cap.querySelector("p");
+  const rail = $("#rail"), railFill = rail.querySelector(".fill");
+  const load = $("#load"), loadBar = load.querySelector("i"), veil = $("#veil");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---- scroll geometry ----
+  let maxScroll = 1;
+  function layout() {
+    track.style.height = (N - 1) * PX_PER_FRAME + innerHeight + "px";
+    maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(innerWidth * dpr);
+    canvas.height = Math.round(innerHeight * dpr);
+    drawn = null;
+  }
+  const frameAtScroll = y => 1 + (N - 1) * Math.min(1, Math.max(0, y / maxScroll));
+  const scrollAtFrame = f => (f - 1) / (N - 1) * maxScroll;
+
+  // ---- frames: a small set for instant scrubbing, a full set that sharpens in around you ----
+  const pad = n => String(n).padStart(4, "0");
+  const small = new Array(N + 1), full = new Array(N + 1);
+  const okS = new Uint8Array(N + 1), okF = new Uint8Array(N + 1);
+  const reqF = new Uint8Array(N + 1);
+  let loadedS = 0, loadedF = 0;
+
+  const smallOrder = [];          // coarse to fine: every 128th frame first, then fill the gaps
+  { const seen = new Uint8Array(N + 1);
+    for (let step = 128; step >= 1; step >>= 1)
+      for (let i = 1; i <= N; i += step) if (!seen[i]) { seen[i] = 1; smallOrder.push(i); }
+    if (!seen[N]) smallOrder.push(N); }
+  const COARSE = Math.ceil(N / 4) + 64;   // small frames past this wait until every full frame is requested
+  let sNext = 0;
+
+  let target = 1, cur = 1, dir = 1;
+  let inS = 0, inF = 0;
+  const MAX_S = 4, MAX_F = 14;
+
+  function nextFull() {
+    const c = Math.round(cur);
+    for (let d = 0; d < N; d++) {
+      const a = c + dir * d, b = c - dir * d;
+      if (a >= 1 && a <= N && !reqF[a]) return a;
+      if (d % 2 === 0) { const bb = c - dir * (d >> 1); if (bb >= 1 && bb <= N && !reqF[bb]) return bb; }
+      if (a > N && b < 1) break;
+    }
+    return 0;
+  }
+
+  function fetchImg(src, done) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    img.decode().then(() => done(img, true), () => done(img, false));
+  }
+
+  function pump() {
+    let fullLeft = loadedF + inF < N;
+    while (inS < MAX_S && sNext < smallOrder.length && (sNext < COARSE || !fullLeft)) {
+      const i = smallOrder[sNext++]; inS++;
+      fetchImg(`s/${pad(i)}.webp`, (img, ok) => {
+        inS--; if (ok) { small[i] = img; okS[i] = 1; loadedS++; } pump(); progress();
+      });
+    }
+    // full frames wait until the first coarse pass of small ones is in
+    while (inF < MAX_F && sNext > 24) {
+      const i = nextFull(); if (!i) break;
+      reqF[i] = 1; inF++;
+      fetchImg(`f/${pad(i)}.webp`, (img, ok) => {
+        inF--; if (ok) { full[i] = img; okF[i] = 1; loadedF++; } pump(); progress();
+      });
+    }
+  }
+
+  function progress() {
+    const p = (loadedS + loadedF) / (2 * N);
+    loadBar.style.width = (p * 100).toFixed(1) + "%";
+    if (loadedS + loadedF >= 2 * N) load.classList.add("done");
+    dbg.loadedF = loadedF; dbg.loadedS = loadedS;
+  }
+
+  // the best image ready for frame i: full, else small, else the nearest small one
+  // a sharp neighbour a frame or two away looks better in motion than a soft exact frame
+  const dbg = window.__dbg = { full: 0, small: 0 };
+  function pick(i) {
+    if (okF[i]) { dbg.full++; return full[i]; }
+    for (let d = 1; d <= 3; d++) {
+      if (i - d >= 1 && okF[i - d]) { dbg.full++; return full[i - d]; }
+      if (i + d <= N && okF[i + d]) { dbg.full++; return full[i + d]; }
+    }
+    dbg.small++;
+    if (okS[i]) return small[i];
+    for (let d = 1; d < 256; d++) {
+      if (i - d >= 1 && okS[i - d]) return small[i - d];
+      if (i + d <= N && okS[i + d]) return small[i + d];
+    }
+    return null;
+  }
+
+  let drawn = null;
+  function draw(img) {
+    if (!img || img === drawn) return;
+    drawn = img;
+    const cw = canvas.width, ch = canvas.height;
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const s = Math.max(cw / iw, ch / ih);
+    const w = iw * s, h = ih * s;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, (cw - w) / 2, (ch - h) / 2, w, h);
+  }
+
+  // ---- chapters ----
+  CHAPTERS.forEach((c, k) => {
+    const b = document.createElement("button");
+    b.innerHTML = `<span>${c.t}</span>`;
+    b.setAttribute("aria-label", c.t);
+    b.onclick = () => scrollTo({ top: scrollAtFrame(c.f + (k ? 20 : 0)), behavior: reduce ? "auto" : "smooth" });
+    rail.appendChild(b); c.btn = b;
+  });
+  const roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+  let capIdx = -1, capShown = false, capTimer = 0;
+
+  function chapterAt(f) {
+    let k = 0;
+    for (let i = 0; i < CHAPTERS.length; i++) if (f >= CHAPTERS[i].f) k = i;
+    return k;
+  }
+
+  function updateUI(f) {
+    const k = chapterAt(f);
+    const start = CHAPTERS[k].f, end = k + 1 < CHAPTERS.length ? CHAPTERS[k + 1].f : OUTRO_START;
+    // caption: shown from a little after the chapter starts until a little before the next
+    const show = k === 0 ? (f > INTRO_END + 40 && f < end - 70) : (f > start + 25 && f < end - 70);
+    if (k !== capIdx) {
+      capIdx = k;
+      cap.classList.add("out"); capShown = false;
+      clearTimeout(capTimer);
+      capTimer = setTimeout(() => {
+        capNum.textContent = roman[k];
+        capT.textContent = CHAPTERS[k].t;
+        capP.textContent = CHAPTERS[k].p;
+        if (wantCap) { cap.classList.remove("out"); capShown = true; }
+      }, 450);
+    }
+    wantCap = show;
+    if (show !== capShown && capT.textContent === CHAPTERS[k].t) {
+      cap.classList.toggle("out", !show); capShown = show;
+    }
+
+    CHAPTERS.forEach((c, i) => { c.btn.classList.toggle("on", i === k); c.btn.classList.toggle("past", i < k); });
+    const r = rail.getBoundingClientRect(), b0 = CHAPTERS[0].btn.getBoundingClientRect();
+    const kN = Math.min(CHAPTERS.length - 1, k + 1);
+    const t = k === kN ? 1 : (f - start) / (CHAPTERS[kN].f - start);
+    const yA = CHAPTERS[k].btn.getBoundingClientRect(), yB = CHAPTERS[kN].btn.getBoundingClientRect();
+    const y = (yA.top + yA.height / 2) + ((yB.top + yB.height / 2) - (yA.top + yA.height / 2)) * Math.min(1, t);
+    railFill.style.height = Math.max(0, y - (b0.top + b0.height / 2)) + "px";
+    railFill.style.top = (b0.top + b0.height / 2 - r.top) + "px";
+
+    intro.style.opacity = Math.max(0, 1 - (f - 1) / INTRO_END);
+    outro.style.opacity = Math.min(1, Math.max(0, (f - OUTRO_START) / 60));
+    outro.style.pointerEvents = f > OUTRO_START + 30 ? "auto" : "none";
+  }
+  let wantCap = false;
+
+  // ---- loop ----
+  let last = performance.now(), lastUI = -1;
+  function tick(now) {
+    const dt = Math.min(64, now - last); last = now;
+    const nt = frameAtScroll(scrollY);
+    if (nt !== target) { dir = nt >= target ? 1 : -1; target = nt; }
+    cur = reduce ? target : cur + (target - cur) * (1 - Math.pow(1 - 0.14, dt / 16.67));
+    if (Math.abs(target - cur) < 0.02) cur = target;
+    const i = Math.round(cur);
+    draw(pick(i));
+    if (i !== lastUI) { lastUI = i; updateUI(cur); }
+    requestAnimationFrame(tick);
+  }
+
+  $("#again").onclick = e => { e.preventDefault(); scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); };
+  addEventListener("resize", () => { layout(); lastUI = -1; });
+  addEventListener("scroll", pump, { passive: true });
+  setInterval(pump, 250);
+
+  history.scrollRestoration = "manual";
+  layout();
+  // start where the page was left (a refresh keeps your place)
+  const saved = +new URLSearchParams(location.search).get("f") || +sessionStorage.getItem("frame") || 1;
+  addEventListener("beforeunload", () => sessionStorage.setItem("frame", Math.round(cur)));
+  scrollTo(0, scrollAtFrame(saved));
+  cur = target = frameAtScroll(scrollY);
+
+  // the first frame, then lift the veil
+  fetchImg(`f/${pad(Math.round(cur))}.webp`, (img, ok) => {
+    const i = Math.round(cur);
+    if (ok) { full[i] = img; okF[i] = 1; reqF[i] = 1; loadedF++; }
+    draw(img);
+    veil.classList.add("gone");
+    pump();
+    requestAnimationFrame(tick);
+  });
+})();
+</script>
+</body>
+</html>
