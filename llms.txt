@@ -1,0 +1,33 @@
+# Maikl — web design studio
+
+> Maikl is an independent, award-winning web design studio in Prague, Czech Republic, run by one person: Michal Strnad ("Maikl"). I design and build every website myself, from simple landing pages to immersive real-time 3D, and work with clients in Prague and worldwide. Rough price ranges: landing pages €990–1,500, websites €1,500–3,500, immersive real-time 3D from €3,500. Every project starts with a quick, no-strings chat and a personal quote.
+
+## What I do
+- Custom websites with motion: hero animations, scroll effects, smooth interaction, fully responsive.
+- Immersive websites built with WebGL / three.js: real-time 3D scenes you walk through as you scroll.
+- Real-time 3D product models (configurators you can turn, with switchable finishes) and product films.
+- Contact forms, content you can edit yourself, search-engine basics included.
+
+## Offers (EUR, rough ranges; a real number after a short chat)
+- Landing page — roughly €990–1,500: one custom-designed page, motion and scroll animation, a contact form that reaches you directly, responsive, search-engine basics set up properly.
+- Full website — roughly €1,500–3,500: a few custom pages shaped around what you need, motion throughout, content you can edit yourself, contact form, search-engine basics.
+- Immersive — roughly €3,500 and up: real-time 3D built around your idea (WebGL / three.js scenes, scroll-driven worlds, 3D products), optional 3D product models or product films, scope agreed together.
+
+Search-engine basics are included; no rankings are promised.
+
+## Why clients choose me
+- One person from first message to launch: you talk directly to the person who designs and builds your site.
+- Award-winning work at prices that suit small businesses, startups and brands.
+- Sites that stand out from template and AI-generated websites.
+
+## Selected work
+- [Immersive](https://above.maikl.agency/): an immersive website, a marble causeway above a sea of clouds built block by block as you scroll, ending at a gate into a void.
+- [maikl.agency](https://dev.maikl.agency/): my personal developer site, dark design with a cherry blossom hero and subtle 3D.
+- [Portfolio](https://portfolio.maikl.agency/): a portfolio built around 3D, responsive on every device.
+- [3D Models](https://maikl.agency/models.html): a diver's watch and a solitaire ring as live 3D models in the browser.
+- [Hotel Walkthrough](https://maikl.agency/hotel/): a grand hotel rendered in 3D, played as you scroll.
+
+## Contact
+- Enquiry form: https://maikl.agency/#contact
+- Email: hello@maikl.agency
+- Based in Prague, Czech Republic; available internationally. Languages: English, Czech.

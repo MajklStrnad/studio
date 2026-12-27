@@ -166,8 +166,8 @@
         else if (state.contactType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) setError('contact', 'Enter a valid email');
         else setError('contact', '');
         break;
-      case 'package': setError('package', pkgValue() ? '' : 'Please pick a package'); break;
-      case 'message': setError('message', msgIn.value.trim() ? '' : 'Message is required'); break;
+      case 'package': setError('package', pkgValue() ? '' : 'Pick a rough budget'); break;
+      case 'message': setError('message', msgIn.value.trim() ? '' : 'A few words are enough'); break;
     }
   }
   function validateAll() {
@@ -179,9 +179,9 @@
   function setStatus(s) {
     state.status = s;
     sendBtn.disabled = s === 'loading';
-    sendTxt.textContent = s === 'loading' ? 'Sending…' : 'Send message';
+    sendTxt.textContent = s === 'loading' ? 'Sending…' : 'Ask away';
     statusEl.className = 'status' + (s === 'success' ? ' ok' : s === 'error' ? ' fail' : '');
-    statusEl.textContent = s === 'success' ? 'Got it — I’ll be in touch soon.' : s === 'error' ? 'Something went wrong. Try again.' : '';
+    statusEl.textContent = s === 'success' ? 'Thanks! I’ll get back to you soon.' : s === 'error' ? 'Something went wrong. Try again.' : '';
   }
   form.addEventListener('submit', function (e) {
     e.preventDefault();
