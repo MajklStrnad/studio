@@ -144,7 +144,9 @@
   .studio { margin: 0; padding: .7em; width: min(11em, 100%); box-sizing: border-box; text-align: left; color: var(--ink);
             font-family: var(--serif); font-weight: 500; font-size: clamp(28px, 3.9vw, 62px); line-height: 1.12; letter-spacing: -.012em;
             visibility: hidden; }
-  .studio em { font-style: italic; font-weight: 400; }
+  .studio em { position: relative; font-style: normal; white-space: nowrap; }
+  .studio em.pearl { color: transparent; }   /* the black pearl itself is painted by the hero shader into the canvas inside */
+  .studio em canvas { position: absolute; inset: auto; pointer-events: none; }
   .studio.open { visibility: visible; }
 
   /* section index */
@@ -635,7 +637,7 @@
 
   // ---------- render shader: mother-of-pearl, revealed where the fluid sim says it is wet ----------
   var fs = PREC + [
-  'uniform vec2 uRes; uniform vec4 uCd[7]; uniform vec2 uCh[7]; uniform float uDpr; uniform float uS; uniform vec2 uM; uniform float uT; uniform float uE; uniform float uTA; uniform float uH; uniform vec2 uP; uniform vec4 uFx; uniform vec4 uTb; uniform vec4 uHr; uniform sampler2D uD, uTxt, uHt;',
+  'uniform vec2 uRes; uniform vec4 uCd[7]; uniform vec2 uCh[7]; uniform float uDpr; uniform float uFl; uniform float uS; uniform vec2 uM; uniform float uT; uniform float uE; uniform float uTA; uniform float uH; uniform vec2 uP; uniform vec4 uFx; uniform vec4 uTb; uniform vec4 uHr; uniform sampler2D uD, uTxt, uHt;',
   'float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }',
   'float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);',
   '  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x), mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x), f.y); }',
@@ -731,7 +733,7 @@
   '  col *= 0.91;',
   '  vec2 ir = 1./uRes; float so = max(uRes.y/900., 1.);',
   '  vec2 hf = gl_FragCoord.xy; float inHd = step(uHr.x,hf.x)*step(hf.x,uHr.z)*step(uHr.y,hf.y)*step(hf.y,uHr.w);',
-  '  vec2 dsp = (vec2(noise(p*1.7+vec2(uT*0.8+uE*0.2,3.)), noise(p*1.7+vec2(8.,-uT*0.7-uE*0.18)))-.5)*0.018*uRes.y*smoothstep(0.1,0.8,mask)*mix(1.,.28,inHd);',
+  '  vec2 dsp = (vec2(noise(p*1.7+vec2(uT*0.8+uE*0.2,3.)), noise(p*1.7+vec2(8.,-uT*0.7-uE*0.18)))-.5)*0.018*uRes.y*smoothstep(0.1,0.8,mask)*mix(1.,.28,inHd)*(1.-uFl);',
   '  vec2 tc = fcs + dsp;',
   '  float tm = TT(tc);',
   '  float vis = 1.;',
@@ -784,8 +786,10 @@
   '    tp += spec*0.22*fall + tsp*0.30;',
   '    float gsh = clamp(0.5 + (ndl-flat0)*1.7 + nac*0.30 + (tr-.5)*0.5, 0., 1.);',
   '    vec3 gb = mix(vec3(.74,.55,.20), vec3(1.0,.89,.54), gsh);',
-  '    gb += spec*0.25*fall + tsp*0.30;',
-  '    float hg = smoothstep(0.15, 0.85, mask);',
+  '    float dry = uFl*(1.-smoothstep(0.15, 0.85, mask));',   // the statement's word: black pearl like the cursor, ink with a blue, violet and green sheen; gold where it is wet
+  '    gb = mix(gb, mix(vec3(.07,.06,.09), pal(tph + 1.2*(hf.x-uHr.x)/max(uHr.z-uHr.x,1.))*vec3(.66,.62,.76), 0.34+0.52*gsh), dry);',
+  '    gb += (spec*0.25*fall + tsp*0.30)*(1.-dry*.7);',
+  '    float hg = max(smoothstep(0.15, 0.85, mask), uFl);',
   '    tp = mix(tp, gb, hg);',
   '    float bl = 0.;',
   '    float bl2 = 0.;',
@@ -796,8 +800,8 @@
   '    float puff = (1.0 - smoothstep(0.35, 0.95, bl2))*foxZ*(1.0 - hg);',
   '    tp *= 1.0 - 0.22*puff;',
   '    tp = clamp(tp, 0., 1.);',
-  '    tp = mix(tp, tp*mix(vec3(.58,.56,.64), vec3(.84,.70,.44), hg), rim*mix(0.95, 0.55*max(foxZ,inHd), hg));',
-  '    col = mix(col, clamp(tp,0.,1.), tmc*uTA);',
+  '    tp = mix(tp, tp*mix(vec3(.58,.56,.64), vec3(.84,.70,.44), hg), rim*mix(0.95, 0.55*max(foxZ,inHd), hg)*(1.-dry));',
+  '    col = mix(col, clamp(tp,0.,1.), mix(tmc*uTA, 1., uFl));',
   '  }',
   // ---- card borders: drawn here so they can turn golden exactly where the pearly water reveals them ----
   '  float cbG = 0.;',
@@ -1037,6 +1041,59 @@
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   }
 
+  // ---------- "stand out" in the studio statement: black pearl, gold where wet (uFl), shaded by the hero shader in a small scissored pass, then copied into a
+  // canvas inside the <em>, so it scrolls with the sentence and the stain reveal masks it together with the other words ----------
+  var emEl = document.querySelector('.studio em'), emTex = null, emMask = null, emOut = null, EP = 6;
+  function buildEm() {
+    if (!emEl) return;
+    var d = canvas.width / VW(), R = emEl.getBoundingClientRect(), cs = getComputedStyle(emEl), txt = emEl.textContent;
+    if (!R.width) return;
+    var W = Math.min(canvas.width, Math.ceil((R.width + 2 * EP) * d)), H = Math.min(canvas.height, Math.ceil((R.height + 2 * EP) * d));
+    emMask = document.createElement('canvas'); emMask.width = W; emMask.height = H;
+    var x = emMask.getContext('2d');
+    x.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    if ('letterSpacing' in x) x.letterSpacing = cs.letterSpacing;
+    x.fillStyle = '#fff'; x.textBaseline = 'alphabetic';
+    var m = x.measureText(txt);
+    x.setTransform(d * R.width / m.width, 0, 0, d, EP * d, EP * d);
+    x.fillText(txt, 0, m.fontBoundingBoxAscent || R.height * 0.76);
+    var bw = document.createElement('canvas'); bw.width = W; bw.height = H;
+    var b = bw.getContext('2d'); b.fillStyle = '#000'; b.fillRect(0, 0, W, H); b.drawImage(emMask, 0, 0);
+    if (!emTex) emTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, emTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bw);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    if (!emOut) { emOut = document.createElement('canvas'); emOut.setAttribute('aria-hidden', 'true'); emEl.appendChild(emOut); }
+    emOut.width = W; emOut.height = H;
+    emOut.style.cssText = 'left:' + -EP + 'px;top:' + -EP + 'px;width:' + W / d + 'px;height:' + H / d + 'px';
+  }
+  function paintEm() {   // runs inside draw(), with the render program and its uniforms already set
+    if (!emOut) return;
+    if (gl.isContextLost()) { emEl.classList.remove('pearl'); emOut.style.display = 'none'; return; }   // back to plain ink
+    var R = emEl.getBoundingClientRect(), vh = window.innerHeight;
+    if (R.bottom < -vh * 0.3 || R.top > vh * 1.5) return;
+    var d = canvas.width / VW(), W = emOut.width, H = emOut.height;
+    var ox = Math.max(0, Math.min(canvas.width - W, Math.round((R.left - EP) * d)));      // kept inside the canvas, so the word is
+    var oy = Math.max(0, Math.min(canvas.height - H, Math.round((vh - R.bottom - EP) * d)));   // whole even while partly off screen
+    bindT(2, emTex, u(rP, 'uHt'));
+    gl.uniform4f(u(rP, 'uHr'), ox, oy, ox + W, oy + H);
+    gl.uniform1f(u(rP, 'uFl'), 1);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(ox, oy, W, H);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.SCISSOR_TEST);
+    var x = emOut.getContext('2d');
+    x.globalCompositeOperation = 'copy'; x.drawImage(canvas, ox, canvas.height - oy - H, W, H, 0, 0, W, H);
+    x.globalCompositeOperation = 'destination-in'; x.drawImage(emMask, 0, 0);
+    emEl.classList.add('pearl');
+  }
+
+  canvas.addEventListener('webglcontextlost', paintEm);
+
   var introLast = 0;
   function introTick(t) {
     var dt = introLast ? Math.min((t - introLast) / 1000, 0.05) : 0.016;
@@ -1056,6 +1113,8 @@
               document.fonts.load('400 40px "Aboreto"')];
     Promise.race([Promise.all(fl), new Promise(function (r) { setTimeout(r, 2500); })]).then(fontsReady, fontsReady);
   } else setTimeout(fontsReady, 0);
+
+  if (document.fonts && document.fonts.load) document.fonts.load('500 40px "Cormorant Garamond"').then(function () { buildEm(); draw(); }, function () {});
 
   // ---------- pointer + simulation state ----------
   // Water is dragged by the pointer (velocity field), carried along by it (advection), kept
@@ -1128,9 +1187,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(rP.p);
-    bindT(0, dye.a.t, u(rP, 'uD')); bindT(1, txtTex, u(rP, 'uTxt')); bindT(2, hdTex, u(rP, 'uHt'));
-    var hR = headRect(), hd = canvas.width / VW(), hH = window.innerHeight;
-    gl.uniform4f(u(rP, 'uHr'), (hR.l - HP) * hd, (hH - (hR.b + HP)) * hd, (hR.r + HP) * hd, (hH - (hR.t - HP)) * hd);
+    bindT(0, dye.a.t, u(rP, 'uD')); bindT(1, txtTex, u(rP, 'uTxt'));
     gl.uniform1f(u(rP, 'uTA'), ta * ta * (3 - 2 * ta));
     gl.uniform1f(u(rP, 'uH'), hov);
     gl.uniform4f(u(rP, 'uFx'), foxRect[0], foxRect[1], foxRect[2], foxRect[3]);
@@ -1142,6 +1199,10 @@
     gl.uniform2f(u(rP, 'uP'), px, py);
     gl.uniform1f(u(rP, 'uT'), morph);
     gl.uniform1f(u(rP, 'uE'), edgeT);
+    paintEm();
+    bindT(2, hdTex, u(rP, 'uHt')); gl.uniform1f(u(rP, 'uFl'), 0);
+    var hR = headRect(), hd = canvas.width / VW(), hH = window.innerHeight;
+    gl.uniform4f(u(rP, 'uHr'), (hR.l - HP) * hd, (hH - (hR.b + HP)) * hd, (hR.r + HP) * hd, (hH - (hR.t - HP)) * hd);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function tick(t) {
@@ -1166,6 +1227,7 @@
     canvas.height = Math.round(window.innerHeight * d);
     initSim();
     if (fontsOK) { buildText(); buildHead(); }
+    if (emOut) buildEm();
     draw();
   }
   function onMove(e) {
